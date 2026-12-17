@@ -5,3 +5,10 @@
 **/bin/
 **/.gradle/
 .env
+
+# Python / Java leftovers
+*.py[cod]
+*.class
+
+# uploaded files (text extracted by the file chat)
+**/doc_store/

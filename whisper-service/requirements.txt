@@ -3,3 +3,9 @@ uvicorn
 python-multipart
 faster-whisper
 numpy
+# documents (upload + chat with your files)
+pypdf
+python-docx
+openpyxl
+xlrd
+python-pptx
