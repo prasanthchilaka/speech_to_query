@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Loader, Menu, Textarea } from '@mantine/core';
-import { IconArrowUp, IconChevronDown, IconMicrophone, IconSearch, IconX } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowUp, IconChevronDown, IconFileText, IconMicrophone, IconPaperclip, IconSearch, IconX } from '@tabler/icons-react';
+import { FILE_ACCEPT } from '../api.js';
 import { useVoice } from '../useVoice.js';
 import { splitQuestions } from '../utils.js';
 
@@ -14,11 +15,14 @@ const LANGS = [
 const HISTORY_KEY = 'speechquery.history.v1';
 const loadHistory = () => { try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; } catch { return []; } };
 
-export default function SearchDock({ question, setQuestion, onSubmit, busy, info, online, latency, inputRef }) {
+export default function SearchDock({ question, setQuestion, onSubmit, busy, info, online, latency, inputRef, files = [], onAttach, onRemoveFile }) {
   const [lang, setLang] = useState('en');
   const [translate, setTranslate] = useState(true);
   const historyRef = useRef(loadHistory());
   const navRef = useRef({ index: -1, draft: '' }); // position while browsing history with ↑/↓
+  const fileInputRef = useRef(null);
+  const [dragging, setDragging] = useState(false);
+  const fileMode = files.length > 0;
 
   // Every question asked (typed or spoken) is remembered for ↑/↓, newest first.
   function ask(text) {
@@ -60,11 +64,32 @@ export default function SearchDock({ question, setQuestion, onSubmit, busy, info
   const toggleMic = () => { if (listening) voice.stop(); else if (!transcribing) voice.start(); };
   const placeholder = listening ? 'Listening… speak your question'
     : transcribing ? 'Transcribing with Whisper…'
-      : 'Ask anything about customers, orders, or revenue...';
+      : fileMode ? 'Ask anything about your file… (e.g. summarize it)'
+        : 'Ask anything about customers, orders, or revenue...';
+
+  // Drag a file anywhere onto the search bar to attach it.
+  const dragProps = {
+    onDragOver: (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } },
+    onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragging(false); },
+    onDrop: (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setDragging(false); onAttach?.(e.dataTransfer.files); } },
+  };
 
   return (
-    <>
-      <form className={`dock ${busy ? 'is-busy' : ''}`} role="search" onSubmit={(e) => { e.preventDefault(); ask(question); }}>
+    <div className="dock-wrap">
+      <form className={`dock ${busy ? 'is-busy' : ''} ${dragging ? 'is-drop' : ''}`} role="search" onSubmit={(e) => { e.preventDefault(); ask(question); }} {...dragProps}>
+        {dragging && <div className="drop-hint" aria-hidden="true">Drop to attach your file</div>}
+        {fileMode && (
+          <div className="file-chips">
+            {files.map((f) => (
+              <span key={f.key} className={`file-chip ${f.status}`} title={f.error || `${f.name}${f.chars ? ` · ${f.chars.toLocaleString()} characters` : ''}`}>
+                {f.status === 'uploading' ? <Loader size={12} color="gray" /> : f.status === 'error' ? <IconAlertTriangle size={13} /> : <IconFileText size={13} />}
+                <span className="nm">{f.name}</span>
+                {f.status === 'error' && <span className="why">{f.error}</span>}
+                <button type="button" className="x" aria-label={`Remove ${f.name}`} title="Remove file" onClick={() => onRemoveFile?.(f.key)}><IconX size={12} /></button>
+              </span>
+            ))}
+          </div>
+        )}
         <div className="dock-row-input">
           <span className="dock-search-icon" aria-hidden="true"><IconSearch size={18} /></span>
 
@@ -113,6 +138,7 @@ export default function SearchDock({ question, setQuestion, onSubmit, busy, info
 
         <div className="dock-foot">
           <div className="left">
+            {fileMode && <><span className="mode-pill">Asking your files</span><span className="sep" aria-hidden="true">·</span></>}
             <span className={`dot ${online ? 'ok pulse' : online === false ? 'bad' : ''}`} aria-hidden="true" />
             <span>{online ? 'Backend connected' : online === false ? 'Backend offline' : 'Connecting…'}</span>
             {info?.database && <><span className="sep" aria-hidden="true">·</span><span className="muted">{info.product} · {info.database}</span></>}
@@ -146,6 +172,17 @@ export default function SearchDock({ question, setQuestion, onSubmit, busy, info
           </div>
         </div>
       </form>
-    </>
+
+      {/* Upload sits outside the search bar, on its right */}
+      <input ref={fileInputRef} type="file" multiple accept={FILE_ACCEPT} hidden
+        onChange={(e) => { onAttach?.(e.currentTarget.files); e.currentTarget.value = ''; }} />
+      <button type="button" className={`upload-btn ${fileMode ? 'on' : ''} ${dragging ? 'is-drop' : ''}`} {...dragProps}
+        aria-label="Upload a file" title="Upload a file to chat with it (PDF, Word, Excel, PowerPoint, CSV, text)"
+        onClick={() => fileInputRef.current?.click()}>
+        <IconPaperclip size={26} stroke={1.8} />
+        <span className="lbl">Upload</span>
+        {fileMode && <span className="count tnum">{files.length}</span>}
+      </button>
+    </div>
   );
 }

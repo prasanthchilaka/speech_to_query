@@ -11,7 +11,10 @@ import time
 
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from faster_whisper import WhisperModel
+
+from docs import router as docs_router
 
 MODEL_SIZE = os.getenv("WHISPER_MODEL", "small")
 BEAM = int(os.getenv("WHISPER_BEAM", "3"))
@@ -27,7 +30,15 @@ except Exception as exc:  # warm-up is optional
     print("Warm-up skipped:", exc)
 print("Whisper ready.")
 
-app = FastAPI(title="Whisper service")
+app = FastAPI(title="Whisper + documents service")
+# The website (port 8080, or 5173 in dev) uploads files and asks questions here directly.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:8080", "http://127.0.0.1:8080", "http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["*"],
+)
+app.include_router(docs_router)
 
 
 @app.get("/health")
